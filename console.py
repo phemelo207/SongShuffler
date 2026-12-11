@@ -4,7 +4,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-from console_input import choose_song, confirm, read_path, read_path_text, read_song
+from console_input import browse_for_mp3, choose_song, confirm, read_path, read_path_text, read_song
 from playlist import Playlist, PlaylistLibrary
 from playlist_files import export_playlists, load_playlists
 
@@ -33,7 +33,7 @@ class Console:
             "11": ("Sort songs by title", self.sort_songs),
             "12": ("Shuffle songs", self.shuffle_songs),
             "13": ("Export playlists to text", self.export_file),
-            "14": ("Set or clear a song's MP3 path", self.set_mp3_path),
+            "14": ("Choose or clear a song's MP3 file", self.set_mp3_path),
             "15": ("Play song (Windows media player)", self.play_song),
         }
         menu = "\n".join(f"{number}. {label}" for number, (label, _) in actions.items())
@@ -162,22 +162,36 @@ class Console:
         index = choose_song(playlist)
         song = playlist.songs[index]
         print(f"Current MP3 path: {song.mp3_path or '(none)'}")
-        value = read_path_text("MP3 path (Enter to clear)")
-        path = Path(value).absolute() if value else None
+        value = read_path_text("Press Enter to browse, paste a path, or type CLEAR to unlink")
+        if not value:
+            path = browse_for_mp3()
+            if path is None:
+                print("No file selected. MP3 link unchanged.")
+                return
+        else:
+            path = None if value.casefold() == "clear" else Path(value).absolute()
         playlist.replace_song(index, replace(song, mp3_path=path))
         print("MP3 path saved for this session." if path is not None else "MP3 path cleared.")
 
     def play_song(self) -> None:
         """Open the selected MP3 in the default Windows media player."""
         playlist = self.choose_playlist()
-        song = playlist.songs[choose_song(playlist)]
+        index = choose_song(playlist)
+        song = playlist.songs[index]
         path = song.mp3_path
         if path is None:
-            raise ValueError("No MP3 path is set for this song. Use option 14 to add one.")
+            print("Choose the MP3 for this song in the file picker.")
+            path = browse_for_mp3()
+            if path is None:
+                print("No file selected. Playback cancelled.")
+                return
+            song = replace(song, mp3_path=path)
         if not path.is_file():
-            raise FileNotFoundError(f"MP3 file not found: {path}")
+            raise FileNotFoundError(f"MP3 file not found: {path}. Use option 14 to choose a new file.")
         if not hasattr(os, "startfile"):
             raise OSError("Opening the default media player is supported on Windows only.")
         # Windows opens its default MP3 player; playback is controlled there.
         os.startfile(path.absolute())
+        # Remember a newly picked file only after Windows accepts it.
+        playlist.replace_song(index, song)
         print(f"Opened {song.title!r} in your default media player.")

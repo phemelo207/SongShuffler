@@ -191,25 +191,49 @@ class TestConsole(unittest.TestCase):
             track.touch()
             answers = [
                 "14", "Road", "Open Road", f'"{track.with_suffix(".wav")}"',
-                "14", "Road", "Open Road", f'"{track}"',
+                "14", "Road", "Open Road", "",
                 "5", "Road", "Open Road", "Early Start", "", "",
                 "15", "Road", "Early Start",
                 "14", "Road", "Early Start", "",
+                "15", "Road", "Early Start",
+                "14", "Road", "Early Start", "CLEAR",
                 "15", "Road", "Early Start",
                 "14", "Road", "Early Start", str(track.with_name("missing.mp3")),
                 "15", "Road", "Early Start", "0",
             ]
             with (
                 patch("builtins.input", side_effect=answers),
+                patch("console.browse_for_mp3", side_effect=[track, None, None]),
                 patch("console.os.startfile", create=True) as opener,
                 redirect_stdout(io.StringIO()) as output,
             ):
                 console.run()
             # Check the handoff without opening a real media player during tests.
-            opener.assert_called_once_with(track)
+            self.assertEqual(opener.call_count, 2)
+            opener.assert_called_with(track)
         self.assertIn("must end in .mp3", output.getvalue())
-        self.assertIn("No MP3 path is set", output.getvalue())
+        self.assertIn("MP3 link unchanged", output.getvalue())
+        self.assertIn("Playback cancelled", output.getvalue())
         self.assertIn("MP3 file not found", output.getvalue())
+
+    def test_first_play_browses_once_and_remembers_the_selected_mp3(self) -> None:
+        """Playing again in the same session needs no file selection."""
+        console = Console()
+        playlist = console.library.create("Road")
+        playlist.add_song(Song("Open Road", "Mira", "Pop"))
+        with TemporaryDirectory() as folder:
+            track = Path(folder) / "track.mp3"
+            track.touch()
+            with (
+                patch("builtins.input", side_effect=["15", "Road", "Open Road"] * 2 + ["0"]),
+                patch("console.browse_for_mp3", return_value=track) as picker,
+                patch("console.os.startfile", create=True) as opener,
+                redirect_stdout(io.StringIO()),
+            ):
+                console.run()
+        picker.assert_called_once()
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(playlist.songs[0].mp3_path, track)
 
     def test_failed_login_never_displays_menu(self) -> None:
         """The app exits from lockout without accepting menu commands."""

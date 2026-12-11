@@ -65,3 +65,27 @@ def read_path_text(label: str) -> str:
 def confirm(question: str) -> bool:
     """Require an explicit affirmative response before discarding data."""
     return input(f"{question} [y/N]: ").strip().casefold() in {"y", "yes"}
+
+
+def browse_for_mp3() -> Path | None:
+    """Open the system file picker and return None if the user cancels."""
+    try:
+        from tkinter import TclError, Tk, filedialog
+    except ImportError as error:
+        raise OSError("File picker unavailable. Use option 14 to paste an MP3 path.") from error
+
+    window = None
+    try:
+        window = Tk()
+        window.withdraw()
+        selected = filedialog.askopenfilename(
+            parent=window,
+            title="Choose an MP3 to play",
+            filetypes=[("MP3 audio", "*.mp3")],
+        )
+    except TclError as error:
+        raise OSError("File picker unavailable. Use option 14 to paste an MP3 path.") from error
+    finally:
+        if window is not None:
+            window.destroy()
+    return Path(selected) if selected else None
