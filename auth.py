@@ -1,4 +1,4 @@
-"""Track login attempts for the assignment's single, predefined account."""
+"""Track login attempts for the single, predefined account."""
 
 from collections.abc import Callable
 from enum import Enum, auto
